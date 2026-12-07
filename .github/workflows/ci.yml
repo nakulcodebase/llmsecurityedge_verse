@@ -18,9 +18,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - name: Run pinned gitleaks over full repository history
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.21.2
+          "$(go env GOPATH)/bin/gitleaks" detect --config .gitleaks.toml --redact --verbose
 
   go-core:
     runs-on: ubuntu-latest
@@ -42,15 +46,15 @@ jobs:
         run: make fuzz
       - name: Benchmark harness
         run: make bench
-      - name: Dependency vulnerability scan
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
-          "$(go env GOPATH)/bin/govulncheck" ./...
       - name: Build firewall binary & emit SBOM + SHA-256 provenance (X8)
         run: |
           make build
           sha256sum bin/firewall bin/bench > bin/SHA256SUMS
           go version -m bin/firewall > bin/firewall.go-sbom.txt
+      - name: Dependency vulnerability scan (binary mode)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$(go env GOPATH)/bin/govulncheck" -mode=binary ./bin/firewall
       - uses: actions/upload-artifact@v4
         with:
           name: firewall-binaries-and-sbom
