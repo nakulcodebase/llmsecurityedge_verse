@@ -93,6 +93,16 @@ func BenchmarkSecretFlow_Scan(b *testing.B) {
 	}
 }
 
+func BenchmarkSecretFlow_Ref2KBPrompt(b *testing.B) {
+	g := testGuard()
+	unit := "Please summarize the quarterly architecture review for service alpha and ticket TICKET-1042. "
+	msg := strings.Repeat(unit, (2048/len(unit))+1)[:2048]
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = g.ScanAndRedact("bench-2kb", msg)
+	}
+}
+
 func FuzzDecoderPeeler(f *testing.F) {
 	g := testGuard()
 	f.Add("hello world")

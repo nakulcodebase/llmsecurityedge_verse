@@ -15,6 +15,8 @@ paths = [
 regexes = [
   # Documented AWS example access key ID used strictly in inert secret-flow test fixtures (Hard Rule 3)
   '''AKIAIOSFODNN7EXAMPLE''',
+  # Documented jwt.io RFC 7519 example JWT signature used strictly in inert secret-flow test fixtures (Hard Rule 3)
+  '''dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U''',
   # Placeholder env values
   '''changeme''',
   '''mock-local-upstream-only''',

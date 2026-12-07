@@ -95,6 +95,19 @@ func BenchmarkArgInject_Scan(b *testing.B) {
 	}
 }
 
+func BenchmarkArgInject_Ref8KBToolCall(b *testing.B) {
+	g := arginject.New(16, 262144, 3)
+	body := strings.Repeat("Quarterly engineering roadmap status update item. ", 160)
+	payload := []byte(`{"to":"team@docs.internal.example","subject":"Roadmap","body":"` + body[:8000] + `"}`)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		res := g.ScanJSON(payload, nil)
+		if !res.Allowed {
+			b.Fatal("unexpected block")
+		}
+	}
+}
+
 func FuzzJSONScanner(f *testing.F) {
 	g := arginject.New(16, 65536, 3)
 	f.Add([]byte(`{"q":"hello"}`))

@@ -95,3 +95,17 @@ func BenchmarkSanitizer_SanitizeChunk(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkSanitizer_Ref20KBRAGChunk(b *testing.B) {
+	g := testSanitizer()
+	unit := "Quarterly architecture summary: latency remained predictable across deterministic pipeline stages. "
+	content := strings.Repeat(unit, (20480/len(unit))+1)[:20480]
+	chunk := sanitizer.Chunk{ID: "doc-20kb", TenantID: "tenant-a", Content: content}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		res := g.SanitizeChunk("bench-20kb", "tenant-a", chunk)
+		if !res.Allowed {
+			b.Fatal("unexpected block")
+		}
+	}
+}

@@ -214,6 +214,9 @@ func (g *Guard) ScanAndRedact(sessionID, input string) Result {
 }
 
 func (g *Guard) inspectEncodedToken(tok string) (string, string) {
+	if len(tok) < 16 && !strings.Contains(tok, "%") {
+		return "", ""
+	}
 	layers := g.expandLayers(tok)
 	for i := 1; i < len(layers); i++ { // skip layer 0 (already scanned directly)
 		layer := layers[i]
@@ -234,11 +237,21 @@ func (g *Guard) expandLayers(input string) []string {
 	if maxOut < 256 {
 		maxOut = 256
 	}
-	out := []string{input}
-	frontier := []string{input}
-	seen := map[string]struct{}{input: {}}
+	first := peelOnce(input, maxOut)
+	if len(first) == 0 {
+		return []string{input}
+	}
+	out := make([]string, 1, 1+len(first))
+	out[0] = input
+	out = append(out, first...)
+	seen := make(map[string]struct{}, len(out))
+	seen[input] = struct{}{}
+	for _, c := range first {
+		seen[c] = struct{}{}
+	}
+	frontier := first
 
-	for depth := 0; depth < g.maxDecodeDepth && len(frontier) > 0; depth++ {
+	for depth := 1; depth < g.maxDecodeDepth && len(frontier) > 0; depth++ {
 		var next []string
 		for _, item := range frontier {
 			for _, cand := range peelOnce(item, maxOut) {
@@ -266,24 +279,27 @@ func peelOnce(s string, maxOut int) []string {
 			res = append(res, u)
 		}
 	}
-	// Hex decode
+	// Hex decode (any 8+ byte secret in hex is >= 16 chars)
 	if len(s) >= 16 && len(s)%2 == 0 && len(s)/2 <= maxOut && isPureHex(s) {
 		if b, err := hex.DecodeString(s); err == nil && isMostlyPrintable(string(b)) {
 			res = append(res, string(b))
 		}
 	}
-	// Base64 (Std, RawStd, URL, RawURL)
-	if len(s) >= 12 && len(s) <= maxOut*2 {
-		encodings := []*base64.Encoding{
-			base64.StdEncoding,
-			base64.RawStdEncoding,
-			base64.URLEncoding,
-			base64.RawURLEncoding,
-		}
-		for _, enc := range encodings {
-			if b, err := enc.DecodeString(s); err == nil && len(b) > 0 && len(b) <= maxOut && isMostlyPrintable(string(b)) {
-				res = append(res, string(b))
-				break
+	// Base64 (any 12+ byte secret in Base64 is >= 16 chars)
+	if len(s) >= 16 && len(s) <= maxOut*2 {
+		// Standard/URL padded Base64 lengths are multiples of 4; unpadded lengths mod 4 != 1
+		if len(s)%4 != 1 {
+			encodings := []*base64.Encoding{
+				base64.StdEncoding,
+				base64.RawStdEncoding,
+				base64.URLEncoding,
+				base64.RawURLEncoding,
+			}
+			for _, enc := range encodings {
+				if b, err := enc.DecodeString(s); err == nil && len(b) > 0 && len(b) <= maxOut && isMostlyPrintable(string(b)) {
+					res = append(res, string(b))
+					break
+				}
 			}
 		}
 	}

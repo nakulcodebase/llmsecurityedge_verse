@@ -5,6 +5,7 @@ set -euo pipefail
 # otherwise falls back to deterministic regex checks.
 
 MODE="${1:-staged}"
+export PATH="${PATH}:$(go env GOPATH 2>/dev/null)/bin"
 
 if command -v gitleaks >/dev/null 2>&1; then
   if [[ "$MODE" == "staged" ]]; then

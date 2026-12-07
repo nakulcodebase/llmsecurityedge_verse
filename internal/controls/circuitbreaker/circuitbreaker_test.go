@@ -39,6 +39,12 @@ func TestBreaker_MaxCallsAndLoop(t *testing.T) {
 	if !truncated || len(shaped) > 128+len("\n...[TRUNCATED]") {
 		t.Fatalf("expected truncated output, got truncated=%v len=%d", truncated, len(shaped))
 	}
+
+	// JSON field stripping (BE-SHAPE)
+	shapedJSON, stripped, err := g.StripFields([]byte(`{"summary":"ok","raw_blob":"huge","debug_trace":"internal"}`), []string{"raw_blob", "debug_trace"})
+	if err != nil || !stripped || strings.Contains(string(shapedJSON), "raw_blob") || !strings.Contains(string(shapedJSON), "summary") {
+		t.Fatalf("expected field stripping to drop blocked fields, got %s stripped=%v err=%v", shapedJSON, stripped, err)
+	}
 }
 
 func TestBreaker_ResetNewTurn(t *testing.T) {

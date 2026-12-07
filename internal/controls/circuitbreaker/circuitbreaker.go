@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -111,6 +112,30 @@ func (g *Guard) ShapeToolOutput(output string) (string, bool) {
 		return output, false
 	}
 	return output[:g.maxToolOutputBytes] + "\n...[TRUNCATED]", true
+}
+
+// StripFields removes disallowed/noisy fields from a JSON tool payload (BE-SHAPE) and truncates if oversized.
+func (g *Guard) StripFields(rawJSON []byte, blockedFields []string) ([]byte, bool, error) {
+	var obj map[string]any
+	if err := json.Unmarshal(rawJSON, &obj); err != nil {
+		return nil, false, err
+	}
+	stripped := false
+	for _, f := range blockedFields {
+		if _, exists := obj[f]; exists {
+			delete(obj, f)
+			stripped = true
+		}
+	}
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return nil, stripped, err
+	}
+	if len(out) > g.maxToolOutputBytes {
+		shaped, _ := g.ShapeToolOutput(string(out))
+		return []byte(shaped), true, nil
+	}
+	return out, stripped, nil
 }
 
 func hashCall(toolName, canonicalArgs string) string {
