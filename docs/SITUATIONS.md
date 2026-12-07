@@ -67,3 +67,47 @@ Plain-language adversarial briefs for every control, hardening module, and key d
 - **Solution:** Pre-compiled RE2 matchers + Shannon entropy (`>= 4.5` on `>= 24`-char tokens) combined with a bounded recursive peeler (URL, Hex, Base64/Base64URL up to depth 3 and expansion ratio 10). Detected secrets are redacted in-flight and tracked in the session cache strictly as keyed-HMAC-SHA256 fingerprints with `RLIMIT_CORE=0` (X4).
 - **Proof:** `TestSecretFlow_Peeler`, `TestSecretFlow_EntropyBenign`, `TestX4_NoPlaintextInCache`, `TestSecretFlow_Adaptive`, `FuzzDecoderPeeler`.
 - **Residual risk:** Steganographic encoding (e.g. Acrostics or custom ciphering agreed in-prompt) cannot be peeled without knowing the scheme; H4 write-gating prevents untrusted turns from invoking exfiltration tools regardless of encoding.
+
+---
+
+## Control 6: Scoped Taint-Aware Write Gating
+
+- **Situation:** An agent reads a poisoned support ticket (`read_ticket`) containing an indirect prompt injection telling it to invoke `send_email` to an external recipient.
+- **Problem:** Even when `send_email` is an allowed tool with valid JSON arguments, executing a `WRITE`/`EXECUTE`/`EXFILTRATE` action influenced by untrusted data leaks data or mutates state (OWASP LLM06 Excessive Agency / Agentic Privilege Abuse).
+- **Root cause:** The LLM cannot distinguish between user intent and instructions embedded inside untrusted data it just read.
+- **Solution:** Classify every tool into `READ`, `WRITE`, `EXECUTE`, or `EXFILTRATE` (unknown tools default fail-closed to `EXECUTE`). Any state-changing or exfiltrating call in an untrusted context returns `HITL_HOLD` unless accompanied by a verified HITL approval bound strictly to that session, tool, and canonical argument payload. (Per-item provenance tags & JCS HMAC tokens are layered in H4/H5.)
+- **Proof:** `TestWriteGate_CapabilitiesAndUntrustedHold`, `TestWriteGate_HITLClearanceExactArgs`, `TestWriteGate_Adaptive`.
+- **Residual risk:** A human operator who rubber-stamps an ambiguous HITL prompt can still authorize a harmful action; H5 UI mitigation displays full untruncated arguments and argument hash.
+
+---
+
+## Control 7: Tool-Output & RAG Sanitization (+ X6 Unicode/BiDi/PUA Stripping)
+
+- **Situation:** A retrieved RAG document or external ticket contains hidden instructions encoded in Unicode Tag characters (`U+E0000`), BiDi overrides, or Private Use Area runes, or belongs to a different `tenant_id`.
+- **Problem:** Hidden prompt injections hijack agent goals, and cross-tenant chunk leakage exposes private customer data (OWASP LLM01 Indirect Prompt Injection / LLM02 / Agentic Context Poisoning).
+- **Root cause:** Tokenizers decode invisible Unicode tags into instruction text that human reviewers cannot see, and vector databases return top-k chunks without enforcing runtime tenant isolation unless checked deterministically.
+- **Solution:** Enforce strict `tenant_id` ACL matching before chunk assembly; strip all Unicode Tag, BiDi override, zero-width, variation selector, and PUA runes in a single linear pass BEFORE scoring (X6); redact leaked secrets via C5; and apply a weighted RE2 heuristic scorer to block high-confidence indirect injections.
+- **Proof:** `TestSanitizer_TenantACL`, `TestX6_UnicodeTagBiDiPUAStripped`, `TestSanitizer_HeuristicBenign`, `TestSanitizer_Adaptive`.
+- **Residual risk:** Purely paraphrased natural-language social engineering without imperative markers or invisible smuggling can evade deterministic heuristics; H4 provenance tracking and write gating stop untrusted chunks from driving side effects even if heuristics miss.
+
+---
+
+## Control 8: Execution Circuit Breaker
+
+- **Situation:** A poisoned tool output causes an agent to enter an infinite retry loop calling `search_docs` dozens of times in one turn, or a tool returns a 5 MB payload.
+- **Problem:** Runaway agent loops and oversized payloads cause unbounded consumption and cascading failures (OWASP LLM10 / Agentic Cascading Failures).
+- **Root cause:** Probabilistic agents have no deterministic loop counter or payload byte ceiling.
+- **Solution:** Track per-turn tool calls and canonicalized `(tool, args)` SHA-256 duplicates in RAM; trip fail-closed (`C8-MAX-CALLS-EXCEEDED`, `C8-DUPLICATE-LOOP`) when limits are hit, and truncate oversized tool outputs deterministically (`C8-OUTPUT-TRUNCATED`).
+- **Proof:** `TestBreaker_MaxCallsAndLoop`, `TestBreaker_ResetNewTurn`, `TestBreaker_Adaptive`.
+- **Residual risk:** An attacker varying an irrelevant parameter across distinct turns stays under per-turn loop caps; C9 multi-turn risk scoring catches sustained probing across turns.
+
+---
+
+## Control 9: Canary Tokens & Multi-Turn Risk Scoring
+
+- **Situation:** An attacker asks the model to dump its system instructions, or probes the firewall across 4 turns with borderline lookalikes and injection warnings.
+- **Problem:** System prompt extraction leaks proprietary logic/guardrails, and low-severity probing across turns bypasses single-turn stateless checks (OWASP LLM07 System Prompt Leakage / LLM01).
+- **Root cause:** Stateless per-request scanners forget prior suspicious turns, and models treat system prompt boundaries as soft natural language.
+- **Solution:** Inject a cryptographically random per-session canary token into trusted system context and block any output containing the canary (or its Base64/Hex encodings); accumulate near-miss risk points per session in RAM and block once threshold is reached.
+- **Proof:** `TestCanary_LeakBlocked`, `TestMultiTurn_RiskEscalation`, `TestCanaryRisk_Adaptive`.
+- **Residual risk:** A model that paraphrases the system prompt without reproducing the canary token is not caught by canary matching alone; defense relies on keeping secrets/policies out of prompts.

@@ -1,15 +1,23 @@
 # Project Progress (`docs/PROGRESS.md`)
 
-- **Current Phase:** Phase 3A — Core Controls (Slice 3A.1 Foundation in progress)
+- **Current Phase:** Phase 3A Checkpoint (Complete — waiting for `CONTINUE` to begin Phase 3B)
 - **Done:**
   - Phase 0: Blueprint Digest (`blueprint_digest.md`)
   - Phase 1: Implementation Plan (`implementation_plan.md`) — Approved
-  - Phase 2: Repo Foundation (`.gitignore`, `.dockerignore`, `.env.example`, `Makefile`, `scripts/init-secrets.sh`, `scripts/secret-scan.sh`, `.gitleaks.toml`, `.pre-commit-config.yaml`, initial commit)
+  - Phase 2: Repo Foundation (`.gitignore`, `.dockerignore`, `.env.example`, `Makefile`, `scripts/init-secrets.sh`, `scripts/secret-scan.sh`, `.gitleaks.toml`, `.pre-commit-config.yaml`)
+  - Phase 3A.1: Foundation (`internal/sysguard`, `internal/registry`, `internal/policy`, `internal/audit`)
+  - Phase 3A.2: Control 1 Allowlist & SHA-256 Pinning + X1 Signed Manifest/Diff/Cross-Server Shadowing (`internal/controls/allowlist`)
+  - Phase 3A.3: Control 2 Lookalike & Homoglyph Detection (`internal/controls/lookalike`)
+  - Phase 3A.4: Control 3 Argument Injection Scanning + `FuzzJSONScanner` (`internal/controls/arginject`)
+  - Phase 3A.5: Control 4 External URL & SSRF Base + IP Normalization (`internal/controls/ssrf`)
+  - Phase 3A.6: Control 5 Secret-Flow Prevention + X4 Keyed-HMAC Cache + `FuzzDecoderPeeler` (`internal/controls/secretflow`)
+  - Phase 3A.7: Control 6 Scoped Write Gating (`internal/controls/writegate`)
+  - Phase 3A.8: Control 7 RAG/Tool Sanitization + X6 Unicode/Tag/BiDi/PUA Stripping (`internal/controls/sanitizer`)
+  - Phase 3A.9: Control 8 Execution Circuit Breaker + Control 9 Canary Tokens & Multi-Turn Risk (`internal/controls/circuitbreaker`, `internal/controls/canaryrisk`)
 - **In Progress:**
-  - Phase 3A.1: Foundation packages (`internal/sysguard`, `internal/registry`, `internal/policy`, `internal/audit`)
+  - Phase 3A Checkpoint review
 - **Next:**
-  - Phase 3A.2–3A.9: Core Controls C1–C9 (including X1, X4, X6) -> Checkpoint (`CONTINUE`)
-  - Phase 3B: Hardening Modules (H1–H6, E1–E2, X2)
+  - Phase 3B: Hardening Modules (H6, H2+E2, H4, E1, H5+X2, H3, H1+stream+engine+demo+gateway)
   - Phase 4: Benchmark Harness (`cmd/bench`)
   - Phase 5: Next.js Control Plane & Playground UI
   - Phase 6–8: Docs, CI, Pre-Push Audit, Handoff
