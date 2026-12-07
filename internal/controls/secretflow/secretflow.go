@@ -285,8 +285,8 @@ func peelOnce(s string, maxOut int) []string {
 			res = append(res, string(b))
 		}
 	}
-	// Base64 (any 12+ byte secret in Base64 is >= 16 chars)
-	if len(s) >= 16 && len(s) <= maxOut*2 {
+	// Base64 (any 12+ byte secret in Base64 is >= 16 chars; % is never valid Base64)
+	if len(s) >= 16 && len(s) <= maxOut*2 && !strings.Contains(s, "%") {
 		// Standard/URL padded Base64 lengths are multiples of 4; unpadded lengths mod 4 != 1
 		if len(s)%4 != 1 {
 			encodings := []*base64.Encoding{

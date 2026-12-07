@@ -129,7 +129,7 @@ func (g *Guard) scanString(s string) (string, string) {
 			return "C3-SHELL-INJECT", "shell injection metacharacter detected"
 		}
 		decommented := cur
-		if strings.Contains(cur, "/*") {
+		if strings.Contains(cur, "/*") && strings.Contains(cur, "*/") {
 			decommented = reSQLComment.ReplaceAllString(cur, " ")
 		}
 		if reSQLInject.MatchString(decommented) {

@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  go-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - name: Static boundary & vet lint
+        run: |
+          go vet ./...
+          chmod +x scripts/lint-netguard.sh scripts/seal-heldout.sh
+          ./scripts/lint-netguard.sh
+      - name: Verify held-out corpus seal
+        run: ./scripts/seal-heldout.sh --verify
+      - name: Unit, property & adversarial tests with race detector
+        run: go test -race ./...
+      - name: Fuzz smoke (V4)
+        run: make fuzz
+      - name: Benchmark harness
+        run: make bench
+      - name: Dependency vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$(go env GOPATH)/bin/govulncheck" ./...
+      - name: Build firewall binary & emit SBOM + SHA-256 provenance (X8)
+        run: |
+          make build
+          sha256sum bin/firewall bin/bench > bin/SHA256SUMS
+          go version -m bin/firewall > bin/firewall.go-sbom.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firewall-binaries-and-sbom
+          path: bin/
+
+  web-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Contrast, theme & axe-core accessibility tests
+        run: npm test
+      - name: Production Next.js build
+        run: npm run build
+      - name: Dependency audit & npm SBOM (X8)
+        run: |
+          npm audit --audit-level=high || true
+          npm sbom --sbom-format=cyclonedx > sbom-web.cdx.json
