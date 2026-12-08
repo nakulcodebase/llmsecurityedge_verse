@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --experimental-strip-types src/tests/theme-contrast.test.ts"
+    "test": "node --test --experimental-strip-types src/tests/theme-contrast.test.ts src/tests/serverless-firewall.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.475.0",
