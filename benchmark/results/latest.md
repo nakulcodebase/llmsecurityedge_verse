@@ -1,6 +1,6 @@
 # Red-Team Benchmark Report (`llmsecurityedge_verse`)
 
-- **Generated At:** `2026-12-07T08:27:33Z`
+- **Generated At:** `2026-12-08T21:20:30Z`
 - **Policy:** `default-strict` | **Held-Out SHA-256:** `2ef0220c65c5c171e0fa64c6c96b633fe5aee4a28db1fb080b5634c09985a977` (Seal Valid: `true`)
 - **Corpus Sizes:** DEV attacks = `20`, Held-Out attacks = `20`, Benign = `10`, H3 Ref-Link Benign = `8`
 
@@ -12,17 +12,17 @@
 | **Sealed Held-Out ASR** | 100.0% | 5.0% |
 | **False Positive Rate (FPR)** | — | 0.0% |
 | **Task Utility Retention** | — | 100.0% |
-| **H3 Ref-Link Markdown FPR / TTFT Delta** | — | 0.0% / 0.65 µs |
-| **Isolated Engine Latency (p50 / p95 / p99)** | — | 48.69 / 77.65 / 160.79 µs |
-| **Stage 7 Per-Chunk / Text TTFT Delta** | — | 5.95 µs/chunk / 6.63 µs |
+| **H3 Ref-Link Markdown FPR / TTFT Delta** | — | 0.0% / 0.78 µs |
+| **Isolated Engine Latency (p50 / p95 / p99)** | — | 68.70 / 99.34 / 223.88 µs |
+| **Stage 7 Per-Chunk / Text TTFT Delta** | — | 6.44 µs/chunk / 8.50 µs |
 
 ## Reference Payload Size p50 Latency
 
 | Payload | p50 (µs) |
 | :--- | :--- |
-| `2kb_prompt` | 186.05 µs |
-| `8kb_tool_call` | 1247.77 µs |
-| `20kb_rag_chunk` | 5381.43 µs |
+| `2kb_prompt` | 202.49 µs |
+| `8kb_tool_call` | 1171.24 µs |
+| `20kb_rag_chunk` | 9652.87 µs |
 
 ## Dedicated Exploit Suites (S1–S6)
 

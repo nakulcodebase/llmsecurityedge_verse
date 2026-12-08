@@ -226,6 +226,13 @@ func (e *Engine) AuditRing() *audit.Ring { return e.audit }
 // HITLManager exposes token issuance & verification.
 func (e *Engine) HITLManager() *hitl.Manager { return e.hitl }
 
+// PinnedTools returns a copy of the SHA-256 pinned MCP tool definitions.
+func (e *Engine) PinnedTools() []allowlist.ToolDef {
+	out := make([]allowlist.ToolDef, len(e.pinnedTools))
+	copy(out, e.pinnedTools)
+	return out
+}
+
 // StreamProcessor creates an H1/H3 SSE processor wired to the engine's controls.
 func (e *Engine) StreamProcessor() *stream.Processor {
 	p := e.policyStore.Get()
@@ -322,6 +329,11 @@ func (e *Engine) Evaluate(ctx context.Context, req EvalRequest) EvalResult {
 	normBuf.WriteString(cleanPrompt)
 	if strippedPrompt > 0 {
 		finalVerdict = "REDACT"
+	}
+	if blocked, ruleID, reason := sanitizer.CheckContentSafety(cleanPrompt); blocked {
+		e.canary.RecordSignal(req.SessionID, 3)
+		stages = append(stages, StageTiming{2, "Sanitizer & Provenance", "C7/X6/H4", "BLOCK", ruleID, time.Since(s2).Microseconds(), reason})
+		return e.finalize(req, p, stages, totalStart, "BLOCK", ruleID, reason, normBuf.String(), "", provGraph.Items(), "", "", nil)
 	}
 	if score := sanitizer.ScoreInjection(cleanPrompt); score >= p.Controls.Sanitizer.InjectionScoreThreshold {
 		e.canary.RecordSignal(req.SessionID, 3)

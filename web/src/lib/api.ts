@@ -179,3 +179,149 @@ export async function fetchBenchmarkReport() {
   }
   return staticBench;
 }
+
+export type LLMProvider = "mock" | "openai" | "anthropic" | "gemini";
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface CompareChatRequest {
+  session_id: string;
+  tenant_id?: string;
+  provider: LLMProvider;
+  api_key?: string;
+  model?: string;
+  compare_unprotected: boolean;
+  messages: ChatMessage[];
+  rag_chunks?: Array<{ id: string; tenant_id: string; source: string; content: string }>;
+  tool_call?: { server_id: string; name: string; description: string; schema_json: string };
+  tool_args_json?: string;
+  hitl_token?: string;
+}
+
+export interface QuotaStatus {
+  free_chats_used: number;
+  free_chats_limit: number;
+  free_chats_remaining: number;
+}
+
+export const DEFAULT_QUOTA: QuotaStatus = {
+  free_chats_used: 0,
+  free_chats_limit: 20,
+  free_chats_remaining: 20,
+};
+
+export interface CompareChatResponse {
+  provider: LLMProvider;
+  model: string;
+  blocked_at_ingress: boolean;
+  unprotected_ran: boolean;
+  unprotected_reply: string;
+  unprotected_compromised: boolean;
+  unprotected_latency_ms: number;
+  unprotected_error?: string;
+  protected_reply: string;
+  protected_raw_reply?: string;
+  protected_error?: string;
+  protected_latency_ms: number;
+  upstream_pinned_ip?: string;
+  ingress_eval: EvalResult;
+  egress_eval?: EvalResult;
+  quota: QuotaStatus;
+}
+
+export class FreeLimitError extends Error {
+  quota?: QuotaStatus;
+  constructor(message: string, quota?: QuotaStatus) {
+    super(message);
+    this.quota = quota;
+  }
+}
+
+export interface PinnedToolInfo {
+  server_id: string;
+  name: string;
+  capability: string;
+  description: string;
+  pin_hash: string;
+}
+
+export interface PregeneratedProof {
+  preset: Preset;
+  expected_verdict: string;
+}
+
+export interface TrustBundle {
+  env: string;
+  mode: "ENFORCE" | "SHADOW";
+  policy_id: string;
+  policy_version: string;
+  policy_signature: string;
+  policy_pubkey_hex: string;
+  policy_revisions: number;
+  zdr_active: boolean;
+  audit_chain_verified: boolean;
+  audit_count: number;
+  audit_latest_hash: string;
+  audit_recent: StatusPayload["audit_recent"];
+  stub_stepup_active: boolean;
+  degraded_alerts: DegradedAlert[];
+  pinned_tools: PinnedToolInfo[];
+  allowed_llm_hosts: string[];
+  pregenerated_proofs: PregeneratedProof[];
+}
+
+export async function compareChat(req: CompareChatRequest): Promise<CompareChatResponse> {
+  const csrf = await ensureCSRF();
+  const r = await fetch("/api/fw/api/v1/chat/compare", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-csrf-token": csrf },
+    body: JSON.stringify(req),
+  });
+  if (r.status === 403) {
+    cachedCSRF = "";
+  }
+  const text = await r.text();
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // ignore non-json error text
+  }
+  if (!r.ok) {
+    const obj = parsed as { error?: string; code?: string; quota?: QuotaStatus } | null;
+    const errMsg = obj?.error || text || "Live chat request failed";
+    if (r.status === 402 || obj?.code === "FREE_LIMIT_REACHED") {
+      throw new FreeLimitError(errMsg, obj?.quota);
+    }
+    throw new Error(errMsg);
+  }
+  return parsed as CompareChatResponse;
+}
+
+export async function fetchChatQuota(): Promise<QuotaStatus | null> {
+  try {
+    const r = await fetch("/api/fw/api/v1/chat/quota", { cache: "no-store" });
+    if (!r.ok) return null;
+    const j = (await r.json()) as Partial<QuotaStatus> | null;
+    if (
+      j &&
+      typeof j.free_chats_used === "number" &&
+      typeof j.free_chats_limit === "number" &&
+      typeof j.free_chats_remaining === "number"
+    ) {
+      return j as QuotaStatus;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchTrustBundle(): Promise<TrustBundle> {
+  const r = await fetch("/api/fw/api/v1/trust", { cache: "no-store" });
+  if (!r.ok) throw new Error("Failed to fetch trust verification bundle");
+  return (await r.json()) as TrustBundle;
+}

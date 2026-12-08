@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertOctagon,
-  BarChart3,
+  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Command,
@@ -15,6 +15,14 @@ import {
   Sliders,
   X,
 } from "lucide-react";
+
+function GitHubIcon() {
+  return (
+    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z" />
+    </svg>
+  );
+}
 import { fetchStatus, StatusPayload } from "@/lib/api";
 import { ThemeSettings } from "@/lib/theme-utils";
 import { AppearanceDrawer } from "@/components/appearance/AppearanceDrawer";
@@ -95,15 +103,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [cmdOpen]);
 
   const navItems = [
-    { href: "/", label: "Playground", icon: Shield },
+    { href: "/", label: "Live Arena & Chat", icon: Shield },
+    { href: "/trust", label: "Results & Trust", icon: ShieldCheck },
     { href: "/policy", label: "Policy & Controls", icon: Sliders },
-    { href: "/benchmark", label: "Benchmark Scorecard", icon: BarChart3 },
   ];
 
   const commands = [
-    { label: "Go to Interactive Playground", run: () => router.push("/") },
+    { label: "Go to Live Arena & Chat", run: () => router.push("/") },
+    { label: "Go to Results & Trust", run: () => router.push("/trust") },
     { label: "Go to Policy & Controls", run: () => router.push("/policy") },
-    { label: "Go to Benchmark Scorecard", run: () => router.push("/benchmark") },
     { label: "Open Appearance Studio", run: () => setAppearanceOpen(true) },
     { label: "Switch Theme: Obsidian Zero-Trust", run: () => setSettings({ ...settings, theme: "obsidian", customAccentHex: null }) },
     { label: "Switch Theme: Tactical Amber", run: () => setSettings({ ...settings, theme: "tactical", customAccentHex: null }) },
@@ -142,7 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav className="p-2 space-y-1">
             {navItems.map((it) => {
               const Icon = it.icon;
-              const active = pathname === it.href;
+              const active = pathname === it.href || (it.href === "/trust" && pathname === "/benchmark");
               return (
                 <Link
                   key={it.href}
@@ -175,16 +183,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky 48px Top Bar */}
+        {/* Sticky Frosted Glass Top Header */}
         <header
-          className="sticky top-0 z-30 h-12 px-4 border-b flex items-center justify-between gap-3"
-          style={{ backgroundColor: "var(--fw-surface)", borderColor: "var(--fw-border)" }}
+          className="sticky top-0 z-30 h-14 px-4 sm:px-5 border-b flex items-center justify-between gap-3 fw-glass-header"
+          style={{ borderColor: "var(--fw-border)" }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link
+              href="/"
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-heading font-bold tracking-tight fw-focus-ring rounded px-1.5 py-1"
+            >
+              <Shield className="w-4 h-4 shrink-0" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
+              <span>llmsecurityedge</span>
+            </Link>
             <button
               onClick={() => setCmdOpen(true)}
               className="inline-flex items-center gap-2 px-3 py-1 text-xs border rounded fw-focus-ring"
-              style={{ borderColor: "var(--fw-border)", color: "var(--fw-text-muted)" }}
+              style={{ borderColor: "var(--fw-border)", color: "var(--fw-text-muted)", backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 75%, transparent)" }}
             >
               <Command className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Command Palette</span>
@@ -194,21 +209,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <VerdictBadge verdict={mode === "SHADOW" ? "SHADOW" : "ALLOW"} />
-            <span className="text-xs font-mono-num hidden sm:inline" style={{ color: "var(--fw-text-muted)" }}>
+            <span className="text-xs font-mono-num hidden md:inline" style={{ color: "var(--fw-text-muted)" }}>
               Mode: {mode}
             </span>
             <button
               onClick={() => setTrustOpen(true)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono-num rounded border fw-focus-ring"
-              style={{ borderColor: "var(--fw-border)" }}
+              style={{ borderColor: "var(--fw-border)", backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 70%, transparent)" }}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-              <span>
+              <span className="hidden sm:inline">
                 ZDR: {status?.zdr_active ? "Active" : "Checking"} • Chain {status?.audit_chain_verified ? "Verified" : "Pending"}
               </span>
+              <span className="sm:hidden">Audit</span>
             </button>
+            <a
+              href="https://github.com/nakulcodebase/llmsecurityedge_verse"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="View repository on GitHub (opens in new tab)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border fw-focus-ring transition-colors hover:opacity-90"
+              style={{
+                borderColor: "var(--fw-border)",
+                backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 80%, transparent)",
+                color: "var(--fw-text)",
+              }}
+            >
+              <GitHubIcon />
+              <span className="hidden sm:inline">GitHub</span>
+              <ArrowUpRight className="w-3 h-3 opacity-75" aria-hidden="true" />
+            </a>
           </div>
         </header>
 
@@ -241,6 +273,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <main className="flex-1 p-5 max-w-[1440px] w-full mx-auto">{children}</main>
+
+        {/* Site Footer */}
+        <footer
+          className="mt-auto border-t px-5 py-4"
+          style={{ borderColor: "var(--fw-border)", backgroundColor: "var(--fw-surface)" }}
+        >
+          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs" style={{ color: "var(--fw-text-muted)" }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Shield className="w-3.5 h-3.5" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
+              <span className="font-heading font-semibold" style={{ color: "var(--fw-text)" }}>
+                llmsecurityedge_verse
+              </span>
+              <span>•</span>
+              <span>Zero-Trust LLM Security Firewall &amp; MCP Gateway</span>
+              <span>•</span>
+              <span className="font-mono-num">ZDR RAM-Only</span>
+            </div>
+
+            <nav aria-label="Footer Navigation" className="flex flex-wrap items-center gap-4">
+              <Link href="/" className="hover:underline fw-focus-ring rounded px-0.5">
+                Live Arena
+              </Link>
+              <Link href="/trust" className="hover:underline fw-focus-ring rounded px-0.5">
+                Results &amp; Trust
+              </Link>
+              <Link href="/policy" className="hover:underline fw-focus-ring rounded px-0.5">
+                Policy
+              </Link>
+              <a
+                href="https://github.com/nakulcodebase/llmsecurityedge_verse"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:underline fw-focus-ring rounded px-0.5"
+                style={{ color: "var(--fw-text)" }}
+              >
+                <GitHubIcon />
+                <span>Repository</span>
+              </a>
+              <a
+                href="https://github.com/nakulcodebase"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:underline fw-focus-ring rounded px-0.5"
+              >
+                <span>@nakulcodebase</span>
+                <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+              </a>
+            </nav>
+          </div>
+        </footer>
       </div>
 
       {/* Appearance Studio Drawer */}

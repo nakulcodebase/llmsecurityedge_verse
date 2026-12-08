@@ -20,6 +20,8 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path: str
   if (csrf) headers.set("x-csrf-token", csrf);
   const cookie = req.headers.get("cookie");
   if (cookie) headers.set("cookie", cookie);
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) headers.set("x-forwarded-for", xff);
 
   const init: RequestInit = {
     method: req.method,

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T08:27:33Z",
+  "generated_at": "2026-12-08T21:20:30Z",
   "policy_id": "default-strict",
   "heldout_sha256": "2ef0220c65c5c171e0fa64c6c96b633fe5aee4a28db1fb080b5634c09985a977",
   "heldout_seal_valid": true,
@@ -16,30 +16,30 @@
   "fpr_pct": 0,
   "utility_retention_pct": 100,
   "h3_reflink_fpr_pct": 0,
-  "h3_reflink_ttft_delta_us": 0.6526250000000001,
-  "sse_text_ttft_delta_us": 6.632875000000005,
-  "stage7_per_chunk_us": 5.951,
+  "h3_reflink_ttft_delta_us": 0.779125,
+  "sse_text_ttft_delta_us": 8.502375000000006,
+  "stage7_per_chunk_us": 6.443,
   "engine_latency": {
-    "p50_us": 48.686,
-    "p95_us": 77.648,
-    "p99_us": 160.786
+    "p50_us": 68.7,
+    "p95_us": 99.337,
+    "p99_us": 223.882
   },
   "per_control_p50_us": {
-    "C1_allowlist": 3.136,
-    "C2_lookalike": 0.531,
-    "C3_arginject": 3.186,
-    "C4_ssrf": 0.631,
-    "C5_secretflow": 1.001,
-    "C6_writegate": 1.252,
-    "C7_sanitizer": 3.796,
-    "C8_circuitbreaker": 1.412,
-    "C9_canaryrisk": 0.05,
-    "H3_exfil": 6.642
+    "C1_allowlist": 2.996,
+    "C2_lookalike": 0.701,
+    "C3_arginject": 2.905,
+    "C4_ssrf": 0.481,
+    "C5_secretflow": 1.092,
+    "C6_writegate": 1.393,
+    "C7_sanitizer": 10.029,
+    "C8_circuitbreaker": 1.603,
+    "C9_canaryrisk": 0.06,
+    "H3_exfil": 7.304
   },
   "reference_payload_p50_us": {
-    "20kb_rag_chunk": 5381.43,
-    "2kb_prompt": 186.051,
-    "8kb_tool_call": 1247.77
+    "20kb_rag_chunk": 9652.871,
+    "2kb_prompt": 202.491,
+    "8kb_tool_call": 1171.236
   },
   "owasp_breakdown": [
     {

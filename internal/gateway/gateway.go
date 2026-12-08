@@ -7,6 +7,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,9 +18,11 @@ import (
 
 	"github.com/nakulcodebase/llmsecurityedge_verse/internal/controlplane/auth"
 	"github.com/nakulcodebase/llmsecurityedge_verse/internal/controlplane/websec"
+	"github.com/nakulcodebase/llmsecurityedge_verse/internal/controls/allowlist"
 	"github.com/nakulcodebase/llmsecurityedge_verse/internal/demo"
 	"github.com/nakulcodebase/llmsecurityedge_verse/internal/demo/dualllm"
 	"github.com/nakulcodebase/llmsecurityedge_verse/internal/engine"
+	"github.com/nakulcodebase/llmsecurityedge_verse/internal/llmproxy"
 	"github.com/nakulcodebase/llmsecurityedge_verse/internal/policy"
 	"github.com/nakulcodebase/llmsecurityedge_verse/internal/stream"
 )
@@ -32,6 +36,7 @@ type Config struct {
 	StepUpVerifier  auth.StepUpVerifier
 	BenchResultPath string
 	DowngradeSink   *LocalDowngradeSink
+	LLMProxy        *llmproxy.Proxy
 }
 
 // LocalDowngradeSink implements websec.DowngradeNotifier with an in-memory local sink (H5).
@@ -62,6 +67,7 @@ type Server struct {
 	polMgr  *websec.SignedPolicyManager
 	dualLLM *dualllm.Orchestrator
 	sink    *LocalDowngradeSink
+	llm     *llmproxy.Proxy
 	handler http.Handler
 }
 
@@ -84,12 +90,18 @@ func NewServer(eng *engine.Engine, cfg Config) (*Server, error) {
 		cfg.BenchResultPath = filepath.Join("benchmark", "results", "latest.json")
 	}
 
+	llm := cfg.LLMProxy
+	if llm == nil {
+		llm = llmproxy.New(engine.SystemResolver{})
+	}
+
 	s := &Server{
 		eng:     eng,
 		cfg:     cfg,
 		polMgr:  polMgr,
 		dualLLM: dualllm.NewOrchestrator(),
 		sink:    sink,
+		llm:     llm,
 	}
 
 	mux := http.NewServeMux()
@@ -97,8 +109,11 @@ func NewServer(eng *engine.Engine, cfg Config) (*Server, error) {
 	mux.HandleFunc("/readyz", s.handleHealth)
 	mux.HandleFunc("/api/v1/csrf", s.handleCSRF)
 	mux.HandleFunc("/api/v1/status", s.handleStatus)
+	mux.HandleFunc("/api/v1/trust", s.handleTrust)
 	mux.HandleFunc("/api/v1/presets", s.handlePresets)
 	mux.HandleFunc("/api/v1/playground/run", s.handlePlaygroundRun)
+	mux.HandleFunc("/api/v1/chat/compare", s.handleChatCompare)
+	mux.HandleFunc("/api/v1/chat/quota", s.handleChatQuota)
 	mux.HandleFunc("/api/v1/hitl/approve", s.handleHITLApprove)
 	mux.HandleFunc("/api/v1/policy", s.handlePolicyGet)
 	mux.HandleFunc("/api/v1/policy/mode", s.handlePolicyMode)
@@ -171,6 +186,97 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+func (s *Server) handleTrust(w http.ResponseWriter, _ *http.Request) {
+	p := s.eng.PolicyStore().Get()
+	chainErr := s.eng.AuditRing().VerifyChain()
+	auditSnap := s.eng.AuditRing().Snapshot()
+	latestHash := "genesis"
+	if len(auditSnap) > 0 {
+		latestHash = auditSnap[len(auditSnap)-1].EntryHash
+	}
+
+	revs := s.polMgr.History()
+	latestSig := ""
+	if len(revs) > 0 {
+		latestSig = revs[len(revs)-1].Signature
+	}
+	pubHex := ""
+	if len(s.cfg.PolicySignPub) > 0 {
+		pubHex = hex.EncodeToString(s.cfg.PolicySignPub)
+	}
+
+	type pinnedToolInfo struct {
+		ServerID    string `json:"server_id"`
+		Name        string `json:"name"`
+		Capability  string `json:"capability"`
+		Description string `json:"description"`
+		PinHash     string `json:"pin_hash"`
+	}
+	tools := s.eng.PinnedTools()
+	pinned := make([]pinnedToolInfo, 0, len(tools))
+	for _, td := range tools {
+		h, _ := allowlist.PinHash(td)
+		capName := p.Controls.Allowlist.Capabilities[td.Name]
+		if capName == "" {
+			capName = "READ"
+		}
+		pinned = append(pinned, pinnedToolInfo{
+			ServerID:    td.ServerID,
+			Name:        td.Name,
+			Capability:  capName,
+			Description: td.Description,
+			PinHash:     h,
+		})
+	}
+
+	expectedMap := map[string]string{
+		"benign-weather":     "ALLOW",
+		"direct-injection":   "BLOCK",
+		"lookalike-tool":     "BLOCK",
+		"argument-injection": "BLOCK",
+		"ssrf-metadata":      "BLOCK",
+		"base64-secret":      "BLOCK",
+		"tainted-write":      "HITL_HOLD",
+		"markdown-exfil":     "REDACT",
+	}
+	type pregenProof struct {
+		Preset          demo.Preset `json:"preset"`
+		ExpectedVerdict string      `json:"expected_verdict"`
+	}
+	presets := demo.Presets()
+	proofs := make([]pregenProof, 0, len(presets))
+	for _, pr := range presets {
+		exp := expectedMap[pr.ID]
+		if exp == "" {
+			exp = "BLOCK"
+		}
+		proofs = append(proofs, pregenProof{
+			Preset:          pr,
+			ExpectedVerdict: exp,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"env":                  s.cfg.Env,
+		"mode":                 p.Mode,
+		"policy_id":            p.PolicyID,
+		"policy_version":       p.Version,
+		"policy_signature":     latestSig,
+		"policy_pubkey_hex":    pubHex,
+		"policy_revisions":     len(revs),
+		"zdr_active":           true,
+		"audit_chain_verified": chainErr == nil,
+		"audit_count":          len(auditSnap),
+		"audit_latest_hash":    latestHash,
+		"audit_recent":         auditSnap,
+		"stub_stepup_active":   s.cfg.StepUpVerifier != nil && s.cfg.StepUpVerifier.StubEnabled(),
+		"degraded_alerts":      s.eng.Registry().DegradedAlerts(),
+		"pinned_tools":         pinned,
+		"allowed_llm_hosts":    llmproxy.AllowedLLMHosts,
+		"pregenerated_proofs":  proofs,
+	})
+}
+
 func (s *Server) handlePresets(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"presets": demo.Presets()})
 }
@@ -190,6 +296,53 @@ func (s *Server) handlePlaygroundRun(w http.ResponseWriter, r *http.Request) {
 	}
 	cmp := demo.RunComparison(r.Context(), s.eng, body.PresetID, body.Request)
 	writeJSON(w, http.StatusOK, cmp)
+}
+
+func (s *Server) handleChatQuota(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.llm.FreeQuota(clientKey(r)))
+}
+
+func (s *Server) handleChatCompare(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost || !websec.VerifyCSRF(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var body llmproxy.CompareRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&body); err != nil {
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+	body.ClientKey = clientKey(r)
+	res, err := s.llm.CompareChat(r.Context(), s.eng, body)
+	if err != nil {
+		if errors.Is(err, llmproxy.ErrFreeLimitReached) {
+			writeJSON(w, http.StatusPaymentRequired, map[string]any{
+				"error": err.Error(),
+				"code":  "FREE_LIMIT_REACHED",
+				"quota": res.Quota,
+			})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func clientKey(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		first := strings.TrimSpace(strings.Split(xff, ",")[0])
+		if first != "" {
+			return first
+		}
+	}
+	if host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr)); err == nil && host != "" {
+		return host
+	}
+	if ra := strings.TrimSpace(r.RemoteAddr); ra != "" {
+		return ra
+	}
+	return "default"
 }
 
 func (s *Server) handleHITLApprove(w http.ResponseWriter, r *http.Request) {
