@@ -339,6 +339,28 @@ export function ChatWorkspace({
         </div>
       )}
 
+      {loading && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fw-card p-3.5 flex items-center gap-3 border"
+          style={{ borderColor: "var(--fw-accent)", backgroundColor: "color-mix(in srgb, var(--fw-accent) 8%, var(--fw-surface))" }}
+        >
+          <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
+            <span className="absolute inset-0 rounded-full border fw-shield-ring" style={{ borderColor: "var(--fw-accent)" }} aria-hidden="true" />
+            <ShieldCheck className="w-4 h-4" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
+          </div>
+          <div className="text-xs">
+            <div className="font-semibold font-heading uppercase tracking-wide">
+              Shield Active — Inspecting Stages 1–7
+            </div>
+            <div className="font-mono-num text-[11px]" style={{ color: "var(--fw-text-muted)" }}>
+              Scanning prompt safety, injection patterns, secret encoding &amp; egress rules...
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Composer */}
       <form
         onSubmit={(e) => {

@@ -6,15 +6,24 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertOctagon,
   ArrowUpRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Command,
+  Menu,
   Palette,
   Shield,
   ShieldCheck,
   Sliders,
   X,
 } from "lucide-react";
+import { fetchStatus, StatusPayload } from "@/lib/api";
+import { ThemeSettings } from "@/lib/theme-utils";
+import { AppearanceDrawer } from "@/components/appearance/AppearanceDrawer";
+import { ShieldSplash } from "@/components/shell/ShieldSplash";
+import { VerdictBadge } from "@/components/shell/VerdictBadge";
+
+const REPO_URL = "https://github.com/nakulcodebase/llmsecurityedge_verse";
 
 function GitHubIcon() {
   return (
@@ -23,10 +32,6 @@ function GitHubIcon() {
     </svg>
   );
 }
-import { fetchStatus, StatusPayload } from "@/lib/api";
-import { ThemeSettings } from "@/lib/theme-utils";
-import { AppearanceDrawer } from "@/components/appearance/AppearanceDrawer";
-import { VerdictBadge } from "@/components/shell/VerdictBadge";
 
 const DEFAULT_SETTINGS: ThemeSettings = {
   theme: "obsidian",
@@ -41,11 +46,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [settings, setSettings] = useState<ThemeSettings>(DEFAULT_SETTINGS);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState("");
+  const [replaySplash, setReplaySplash] = useState(false);
   const [status, setStatus] = useState<StatusPayload | null>(null);
   const cmdInputRef = useRef<HTMLInputElement>(null);
 
@@ -90,6 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       } else if (e.key === "Escape") {
         setCmdOpen(false);
         setTrustOpen(false);
+        setMobileNavOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -103,15 +111,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [cmdOpen]);
 
   const navItems = [
-    { href: "/", label: "Live Arena & Chat", icon: Shield },
-    { href: "/trust", label: "Results & Trust", icon: ShieldCheck },
+    { href: "/", label: "Overview", icon: Shield },
+    { href: "/trust", label: "Trust & Benchmarks", icon: ShieldCheck },
     { href: "/policy", label: "Policy & Controls", icon: Sliders },
+    { href: "/docs", label: "Docs", icon: BookOpen },
   ];
 
   const commands = [
-    { label: "Go to Live Arena & Chat", run: () => router.push("/") },
-    { label: "Go to Results & Trust", run: () => router.push("/trust") },
+    { label: "Go to Overview & Live Arena", run: () => router.push("/") },
+    { label: "Go to Trust & Benchmarks", run: () => router.push("/trust") },
     { label: "Go to Policy & Controls", run: () => router.push("/policy") },
+    { label: "Go to Documentation", run: () => router.push("/docs") },
+    { label: "Replay Shield Intro Animation", run: () => setReplaySplash(true) },
     { label: "Open Appearance Studio", run: () => setAppearanceOpen(true) },
     { label: "Switch Theme: Obsidian Zero-Trust", run: () => setSettings({ ...settings, theme: "obsidian", customAccentHex: null }) },
     { label: "Switch Theme: Tactical Amber", run: () => setSettings({ ...settings, theme: "tactical", customAccentHex: null }) },
@@ -122,22 +133,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mode = status?.mode ?? "ENFORCE";
   const degradedAlerts = status?.degraded_alerts ?? [];
 
+  function isRouteActive(href: string) {
+    return pathname === href || (href === "/trust" && pathname === "/benchmark");
+  }
+
   return (
     <div className="min-h-screen flex" style={{ backgroundColor: "var(--fw-canvas)", color: "var(--fw-text)" }}>
-      {/* Collapsible Left Nav Rail (240px / 60px) */}
+      <ShieldSplash forceOpen={replaySplash} onDone={() => setReplaySplash(false)} />
+
+      {/* Collapsible Left Nav Rail (Desktop) */}
       <aside
-        aria-label="Primary Navigation"
-        className="shrink-0 border-r flex flex-col justify-between transition-all"
+        aria-label="Primary Sidebar Navigation"
+        className="hidden md:flex shrink-0 border-r flex-col justify-between transition-all"
         style={{
-          width: collapsed ? "60px" : "240px",
+          width: collapsed ? "60px" : "232px",
           backgroundColor: "var(--fw-surface)",
           borderColor: "var(--fw-border)",
           transitionDuration: "var(--fw-anim-duration)",
         }}
       >
         <div>
-          <div className="h-12 flex items-center justify-between px-3 border-b" style={{ borderColor: "var(--fw-border)" }}>
-            {!collapsed && <span className="font-heading font-bold text-sm tracking-tight">llmsecurityedge</span>}
+          <div className="h-14 flex items-center justify-between px-3 border-b" style={{ borderColor: "var(--fw-border)" }}>
+            {!collapsed && (
+              <Link href="/" className="inline-flex items-center gap-2 font-heading font-bold text-sm tracking-wide uppercase fw-focus-ring rounded">
+                <Shield className="w-4 h-4 shrink-0" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
+                <span>llmsecurityedge</span>
+              </Link>
+            )}
             <button
               onClick={() => setCollapsed(!collapsed)}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -150,15 +172,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav className="p-2 space-y-1">
             {navItems.map((it) => {
               const Icon = it.icon;
-              const active = pathname === it.href || (it.href === "/trust" && pathname === "/benchmark");
+              const active = isRouteActive(it.href);
               return (
                 <Link
                   key={it.href}
                   href={it.href}
-                  className="flex items-center gap-3 px-2.5 py-2 text-sm rounded fw-focus-ring"
+                  className="flex items-center gap-3 px-2.5 py-2 text-xs font-medium rounded fw-focus-ring transition-colors"
                   style={{
                     backgroundColor: active ? "var(--fw-surface-elevated)" : "transparent",
                     borderLeft: active ? "3px solid var(--fw-accent)" : "3px solid transparent",
+                    color: active ? "var(--fw-text)" : "var(--fw-text-muted)",
                   }}
                 >
                   <Icon className="w-4 h-4 shrink-0" style={{ color: active ? "var(--fw-accent)" : "var(--fw-text-muted)" }} aria-hidden="true" />
@@ -169,10 +192,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        <div className="p-2 border-t" style={{ borderColor: "var(--fw-border)" }}>
+        <div className="p-2 border-t space-y-1" style={{ borderColor: "var(--fw-border)" }}>
           <button
             onClick={() => setAppearanceOpen(true)}
-            className="w-full flex items-center gap-3 px-2.5 py-2 text-sm rounded fw-focus-ring"
+            className="w-full flex items-center gap-3 px-2.5 py-2 text-xs font-medium rounded fw-focus-ring"
+            style={{ color: "var(--fw-text-muted)" }}
             aria-label="Open Appearance Studio"
           >
             <Palette className="w-4 h-4 shrink-0" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
@@ -183,57 +207,106 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Frosted Glass Top Header */}
+        {/* Glassmorphic Sticky Header */}
         <header
-          className="sticky top-0 z-30 h-14 px-4 sm:px-5 border-b flex items-center justify-between gap-3 fw-glass-header"
+          className="sticky top-0 z-50 h-14 px-4 sm:px-6 border-b flex items-center justify-between gap-3 fw-glass-header"
           style={{ borderColor: "var(--fw-border)" }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="md:hidden p-1.5 rounded border fw-focus-ring"
+              style={{ borderColor: "var(--fw-border)", backgroundColor: "var(--fw-surface-elevated)" }}
+            >
+              <Menu className="w-4 h-4" aria-hidden="true" />
+            </button>
+
             <Link
               href="/"
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-heading font-bold tracking-tight fw-focus-ring rounded px-1.5 py-1"
+              className="inline-flex items-center gap-2 text-sm font-heading font-bold tracking-wide fw-focus-ring rounded px-1 py-0.5 md:hidden"
             >
               <Shield className="w-4 h-4 shrink-0" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
-              <span>llmsecurityedge</span>
+              <span>llmsecurityedge_verse</span>
             </Link>
-            <button
-              onClick={() => setCmdOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-1 text-xs border rounded fw-focus-ring"
-              style={{ borderColor: "var(--fw-border)", color: "var(--fw-text-muted)", backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 75%, transparent)" }}
+
+            <span
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono-num border"
+              style={{
+                borderColor: "color-mix(in srgb, #10B981 40%, var(--fw-border))",
+                backgroundColor: "color-mix(in srgb, #10B981 10%, transparent)",
+                color: "var(--fw-text)",
+              }}
             >
-              <Command className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Command Palette</span>
-              <kbd className="font-mono-num px-1 rounded border" style={{ borderColor: "var(--fw-border)" }}>
-                ⌘K
-              </kbd>
-            </button>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              <span>Zero-Trust Proxy • Active</span>
+            </span>
+
+            {/* Top Header Nav Pills (Desktop) */}
+            <nav aria-label="Top Navigation" className="hidden md:flex items-center gap-1 ml-1">
+              {navItems.map((it) => {
+                const active = isRouteActive(it.href);
+                return (
+                  <Link
+                    key={it.href}
+                    href={it.href}
+                    className="px-2.5 py-1 text-xs font-medium rounded fw-focus-ring transition-colors"
+                    style={{
+                      backgroundColor: active ? "color-mix(in srgb, var(--fw-accent) 16%, transparent)" : "transparent",
+                      color: active ? "var(--fw-text)" : "var(--fw-text-muted)",
+                    }}
+                  >
+                    {it.label}
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
 
+          {/* Right Utility Actions */}
           <div className="flex items-center gap-2">
-            <VerdictBadge verdict={mode === "SHADOW" ? "SHADOW" : "ALLOW"} />
-            <span className="text-xs font-mono-num hidden md:inline" style={{ color: "var(--fw-text-muted)" }}>
-              Mode: {mode}
-            </span>
             <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border rounded fw-focus-ring"
+              style={{
+                borderColor: "var(--fw-border)",
+                color: "var(--fw-text-muted)",
+                backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 75%, transparent)",
+              }}
+            >
+              <Command className="w-3.5 h-3.5" aria-hidden="true" />
+              <kbd className="font-mono-num text-[11px]">⌘K</kbd>
+            </button>
+
+            <VerdictBadge verdict={mode === "SHADOW" ? "SHADOW" : "ALLOW"} />
+
+            <button
+              type="button"
               onClick={() => setTrustOpen(true)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono-num rounded border fw-focus-ring"
-              style={{ borderColor: "var(--fw-border)", backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 70%, transparent)" }}
+              style={{
+                borderColor: "var(--fw-border)",
+                backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 70%, transparent)",
+              }}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-              <span className="hidden sm:inline">
+              <span className="hidden xl:inline">
                 ZDR: {status?.zdr_active ? "Active" : "Checking"} • Chain {status?.audit_chain_verified ? "Verified" : "Pending"}
               </span>
-              <span className="sm:hidden">Audit</span>
+              <span className="xl:hidden">Audit</span>
             </button>
+
             <a
-              href="https://github.com/nakulcodebase/llmsecurityedge_verse"
+              href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="View repository on GitHub (opens in new tab)"
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border fw-focus-ring transition-colors hover:opacity-90"
               style={{
                 borderColor: "var(--fw-border)",
-                backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 80%, transparent)",
+                backgroundColor: "color-mix(in srgb, var(--fw-surface-elevated) 82%, transparent)",
                 color: "var(--fw-text)",
               }}
             >
@@ -244,7 +317,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Permanent STUB Step-Up Warning Banner (Amendment 3) */}
+        {/* Permanent STUB Step-Up Warning Banner */}
         {status?.stub_stepup_active && (
           <div
             role="alert"
@@ -272,58 +345,211 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 p-5 max-w-[1440px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
 
-        {/* Site Footer */}
+        {/* Multi-Column Developer Footer */}
         <footer
-          className="mt-auto border-t px-5 py-4"
+          className="mt-auto border-t px-4 sm:px-6 py-8"
           style={{ borderColor: "var(--fw-border)", backgroundColor: "var(--fw-surface)" }}
         >
-          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs" style={{ color: "var(--fw-text-muted)" }}>
-            <div className="flex flex-wrap items-center gap-2">
-              <Shield className="w-3.5 h-3.5" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
-              <span className="font-heading font-semibold" style={{ color: "var(--fw-text)" }}>
-                llmsecurityedge_verse
-              </span>
-              <span>•</span>
-              <span>Zero-Trust LLM Security Firewall &amp; MCP Gateway</span>
-              <span>•</span>
-              <span className="font-mono-num">ZDR RAM-Only</span>
+          <div className="max-w-[1440px] mx-auto space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 text-xs">
+              {/* Column 1: Brand & Live Status */}
+              <div className="md:col-span-5 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Shield className="w-4 h-4" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
+                  <span className="font-heading font-bold text-sm uppercase tracking-wide" style={{ color: "var(--fw-text)" }}>
+                    llmsecurityedge_verse
+                  </span>
+                </div>
+                <p className="leading-relaxed max-w-sm" style={{ color: "var(--fw-text-muted)" }}>
+                  Deterministic Zero-Trust Runtime Security Firewall &amp; MCP Gateway protecting AI prompts, RAG retrieval, tool schemas, and streaming egress.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border font-mono-num text-[11px]"
+                    style={{ borderColor: "var(--fw-border)", backgroundColor: "var(--fw-canvas)" }}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                    <span>Firewall {mode} • ZDR Active</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplaySplash(true)}
+                    className="px-2.5 py-1 rounded border text-[11px] fw-focus-ring hover:opacity-90"
+                    style={{ borderColor: "var(--fw-border)", color: "var(--fw-text-muted)" }}
+                  >
+                    Replay Shield Intro
+                  </button>
+                </div>
+              </div>
+
+              {/* Column 2: Product */}
+              <div className="md:col-span-3 space-y-2">
+                <div className="font-heading font-semibold uppercase tracking-wider text-[11px]" style={{ color: "var(--fw-text)" }}>
+                  Product
+                </div>
+                <ul className="space-y-1.5" style={{ color: "var(--fw-text-muted)" }}>
+                  <li>
+                    <Link href="/" className="hover:underline fw-focus-ring rounded">
+                      Overview &amp; Live Arena
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/policy" className="hover:underline fw-focus-ring rounded">
+                      Policy &amp; Rule Engine
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/benchmark" className="hover:underline fw-focus-ring rounded">
+                      Red-Team Benchmarks
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/trust" className="hover:underline fw-focus-ring rounded">
+                      Trust &amp; Audit Proofs
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/docs?section=architecture" className="hover:underline fw-focus-ring rounded">
+                      Proxy Architecture
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Column 3: Documentation & Source */}
+              <div className="md:col-span-4 space-y-2">
+                <div className="font-heading font-semibold uppercase tracking-wider text-[11px]" style={{ color: "var(--fw-text)" }}>
+                  Documentation &amp; Source
+                </div>
+                <ul className="space-y-1.5" style={{ color: "var(--fw-text-muted)" }}>
+                  <li>
+                    <Link href="/docs" className="hover:underline fw-focus-ring rounded">
+                      Interactive Docs &amp; Quickstart
+                    </Link>
+                  </li>
+                  <li>
+                    <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:underline fw-focus-ring rounded">
+                      <GitHubIcon />
+                      <span>github.com/nakulcodebase/llmsecurityedge_verse</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href={`${REPO_URL}/tree/main/docs`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline fw-focus-ring rounded">
+                      <span>GitHub Architecture &amp; Threat Docs</span>
+                      <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </li>
+                  <li>
+                    <a href={`${REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline fw-focus-ring rounded">
+                      <span>Security Policy</span>
+                      <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </li>
+                  <li>
+                    <a href={`${REPO_URL}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline fw-focus-ring rounded">
+                      <span>Changelog</span>
+                      <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </li>
+                </ul>
+              </div>
             </div>
 
-            <nav aria-label="Footer Navigation" className="flex flex-wrap items-center gap-4">
-              <Link href="/" className="hover:underline fw-focus-ring rounded px-0.5">
-                Live Arena
-              </Link>
-              <Link href="/trust" className="hover:underline fw-focus-ring rounded px-0.5">
-                Results &amp; Trust
-              </Link>
-              <Link href="/policy" className="hover:underline fw-focus-ring rounded px-0.5">
-                Policy
-              </Link>
-              <a
-                href="https://github.com/nakulcodebase/llmsecurityedge_verse"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 hover:underline fw-focus-ring rounded px-0.5"
-                style={{ color: "var(--fw-text)" }}
-              >
-                <GitHubIcon />
-                <span>Repository</span>
-              </a>
-              <a
-                href="https://github.com/nakulcodebase"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 hover:underline fw-focus-ring rounded px-0.5"
-              >
-                <span>@nakulcodebase</span>
-                <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-              </a>
-            </nav>
+            {/* Bottom Legal / Attribution Bar */}
+            <div
+              className="pt-4 border-t flex flex-wrap items-center justify-between gap-3 text-[11px]"
+              style={{ borderColor: "var(--fw-border)", color: "var(--fw-text-muted)" }}
+            >
+              <div>
+                <strong style={{ color: "var(--fw-text)" }}>Nakul Sharma</strong> • llmsecurityedge_verse
+              </div>
+              <div className="flex flex-wrap items-center gap-3 font-mono-num">
+                <a href={`${REPO_URL}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer" className="hover:underline fw-focus-ring rounded">
+                  MIT License
+                </a>
+                <span>•</span>
+                <span>Open-Source LLM Security Infrastructure</span>
+              </div>
+            </div>
           </div>
         </footer>
       </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden bg-black/60" role="dialog" aria-modal="true" aria-label="Mobile Navigation">
+          <div
+            className="w-72 max-w-[85vw] h-full p-4 border-r flex flex-col justify-between"
+            style={{ backgroundColor: "var(--fw-surface)", borderColor: "var(--fw-border)" }}
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: "var(--fw-border)" }}>
+                <span className="font-heading font-bold text-sm uppercase tracking-wide">llmsecurityedge</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-label="Close mobile menu"
+                  className="p-1.5 rounded border fw-focus-ring"
+                  style={{ borderColor: "var(--fw-border)" }}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <nav className="space-y-1">
+                {navItems.map((it) => {
+                  const Icon = it.icon;
+                  const active = isRouteActive(it.href);
+                  return (
+                    <Link
+                      key={it.href}
+                      href={it.href}
+                      onClick={() => setMobileNavOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2.5 text-sm rounded fw-focus-ring"
+                      style={{
+                        backgroundColor: active ? "var(--fw-surface-elevated)" : "transparent",
+                        borderLeft: active ? "3px solid var(--fw-accent)" : "3px solid transparent",
+                      }}
+                    >
+                      <Icon className="w-4 h-4" style={{ color: active ? "var(--fw-accent)" : "var(--fw-text-muted)" }} aria-hidden="true" />
+                      <span>{it.label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+            <div className="space-y-2 pt-3 border-t" style={{ borderColor: "var(--fw-border)" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setAppearanceOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs rounded border fw-focus-ring"
+                style={{ borderColor: "var(--fw-border)" }}
+              >
+                <Palette className="w-4 h-4" style={{ color: "var(--fw-accent)" }} aria-hidden="true" />
+                <span>Appearance Studio</span>
+              </button>
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-between px-3 py-2 text-xs rounded border fw-focus-ring"
+                style={{ borderColor: "var(--fw-border)" }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <GitHubIcon />
+                  <span>GitHub Repo</span>
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+          <div className="flex-1" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />
+        </div>
+      )}
 
       {/* Appearance Studio Drawer */}
       <AppearanceDrawer open={appearanceOpen} onClose={() => setAppearanceOpen(false)} settings={settings} onChange={setSettings} />
@@ -337,7 +563,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: "var(--fw-border)" }}>
               <h2 id="trust-drawer-title" className="text-lg font-semibold font-heading">
-                ZDR & Hash-Chained Audit Trail (X5)
+                ZDR &amp; Hash-Chained Audit Trail (X5)
               </h2>
               <button
                 onClick={() => setTrustOpen(false)}
